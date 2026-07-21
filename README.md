@@ -74,6 +74,8 @@ All endpoints are versioned under `/v1`.
 | `POST /v1/auth/otp/request` | — | Send a one-time SMS code to a phone number |
 | `POST /v1/auth/otp/verify` | — | Verify the code; returns access/refresh JWTs |
 | `POST /v1/auth/age-gate` | access token | Submit birth date; enforces 18+ |
+| `POST /v1/auth/refresh` | — (body: refresh token) | Exchange a refresh token for a fresh access token |
+| `GET /v1/me` | access token | The authenticated user's own profile |
 | `POST /v1/push/register` | access token | Register a device's push token |
 
 In development, OTP codes are printed to the server console instead of sent via SMS

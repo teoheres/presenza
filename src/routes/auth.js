@@ -8,7 +8,7 @@ import {
   OTP_TTL_MINUTES,
   OTP_MAX_ATTEMPTS,
 } from '../otp.js';
-import { signAccessToken, signRefreshToken } from '../tokens.js';
+import { signAccessToken, signRefreshToken, verifyToken } from '../tokens.js';
 import { requireAuth } from '../middleware/auth.js';
 import { parseBirthDate, calculateAge } from '../age.js';
 
@@ -138,4 +138,29 @@ router.post('/age-gate', requireAuth, async (req, res) => {
   res.json({ ok: true, age_verified: true });
 });
 
+// POST /v1/auth/refresh  { refresh_token }
+router.post('/refresh', async (req, res) => {
+  const { refresh_token } = req.body || {};
+  if (!refresh_token) {
+    return res.status(400).json({ code: 'missing_token', message: 'refresh_token is required' });
+  }
+
+  let payload;
+  try {
+    payload = verifyToken(refresh_token);
+  } catch {
+    return res.status(401).json({ code: 'invalid_token', message: 'Refresh token invalid or expired' });
+  }
+  if (payload.type !== 'refresh') {
+    return res.status(401).json({ code: 'wrong_token_type', message: 'Not a refresh token' });
+  }
+
+  // Confirm the user still exists before minting a fresh access token.
+  const { rows } = await pool.query('SELECT id FROM users WHERE id = $1', [payload.sub]);
+  if (!rows[0]) {
+    return res.status(401).json({ code: 'no_user', message: 'User not found' });
+  }
+
+  res.json({ access_token: signAccessToken(payload.sub) });
+});
 export default router;

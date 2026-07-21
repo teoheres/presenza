@@ -10,7 +10,7 @@ mobile/
 ├── App.js                bootstraps session, switches between the screens below
 ├── src/
 │   ├── api.js              API client (requestOtp/verifyOtp/submitAgeGate/
-│   │                        registerPushToken/getHealth)
+│   │                        registerPushToken/getMe/refreshSession/getHealth)
 │   ├── session.js          expo-secure-store wrapper (persists tokens + ageVerified)
 │   ├── push.js             registerForPushNotificationsAsync() — best-effort, null-safe
 │   ├── styles/theme.js     shared color/spacing tokens
@@ -42,6 +42,15 @@ manual LAN IP needed). Override with `EXPO_PUBLIC_API_URL` if pointing at a depl
 
 Make sure the backend is running first (see the [root README](../README.md)) —
 `GET /v1/health` should return `{ "status": "ok", "db": true }` before testing the app.
+
+## Session boot logic
+
+On launch, `App.js` calls `GET /v1/me` with the stored access token and routes off the
+server's `age_verified` — not the locally cached flag. A `401` triggers one
+`POST /v1/auth/refresh` attempt (using the stored refresh token) and a retry; if that
+also fails, the session is cleared and you land back on phone entry. Any other error
+(network down, API unreachable) falls back to the locally stored `ageVerified` flag
+instead of logging you out, so the app stays usable offline.
 
 ## Push notifications — not yet fully wired
 

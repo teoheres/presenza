@@ -38,25 +38,26 @@ presenza/                       (repo root — backend)
 │   ├── 001_users_and_otp.sql   users + phone_otps tables
 │   └── 002_push_tokens.sql     push_tokens table
 ├── src/
-│   ├── server.js               Express app, mounts /v1/health, /v1/auth, /v1/push
+│   ├── server.js               Express app, mounts /v1/health, /v1/auth, /v1/push, /v1/me
 │   ├── db.js                   pg Pool + pingDb()
 │   ├── otp.js                  code gen/hash, dev SMS stub (logs to console)
-│   ├── tokens.js               JWT access/refresh helpers
+│   ├── tokens.js               JWT access/refresh helpers (signAccessToken/signRefreshToken/verifyToken)
 │   ├── age.js                  birth-date parsing + age calculation
 │   ├── migrate.js              runs migrations/*.sql in order
 │   ├── middleware/
 │   │   └── auth.js             requireAuth — verifies access token, sets req.userId
 │   └── routes/
 │       ├── health.js           GET /v1/health
-│       ├── auth.js             POST /v1/auth/otp/request, /otp/verify, /age-gate
-│       └── push.js             POST /v1/push/register
+│       ├── auth.js             POST /v1/auth/otp/request, /otp/verify, /age-gate, /refresh
+│       ├── push.js             POST /v1/push/register
+│       └── me.js               GET /v1/me — the authenticated user's own profile
 ├── .env.example
 ├── package.json                 scripts: dev, start, migrate
 └── mobile/                      Expo app (React Native, JS)
     ├── App.js                   bootstraps session, switches between the 4 screens below
     ├── src/
     │   ├── api.js                API client (requestOtp/verifyOtp/submitAgeGate/
-    │   │                          registerPushToken/getHealth)
+    │   │                          registerPushToken/getMe/refreshSession/getHealth)
     │   ├── session.js            expo-secure-store wrapper (persists tokens + ageVerified)
     │   ├── push.js               registerForPushNotificationsAsync() — best-effort, null-safe
     │   ├── styles/theme.js       shared color/spacing tokens
@@ -85,6 +86,19 @@ Sprint 1 (foundation + auth) is **complete**:
   `mobile/src/push.js`. See caveat below — this is plumbing, not yet delivering
   real pushes.
 
+Sprint 2 (profile + compatibility) is starting. Task 0 (auth groundwork) is **done**:
+
+- [x] **`POST /v1/auth/refresh`** — exchanges a valid, non-expired refresh token for a
+  fresh access token (`src/routes/auth.js`). Validates `type === 'refresh'` and that
+  the user still exists; returns `401 no_user` if not.
+- [x] **`GET /v1/me`** (new `src/routes/me.js`) — the authenticated user's own row
+  (id, phone, name, avatar, birth_date, age_verified, interest_tags, created_at).
+- [x] **Mobile boot now trusts the server, not the local flag** — `mobile/App.js`
+  calls `getMe()` on launch and routes off the server's `age_verified`; on a `401`
+  it attempts one `refreshSession()` and retries `getMe()` before giving up and
+  logging out; on a non-auth error (network/server down) it falls back to the
+  locally stored `ageVerified` flag rather than punishing the user for being offline.
+
 ## Key decisions already made (don't undo without reason)
 
 - **SMS is a dev stub.** `src/otp.js` `sendSms()` logs the code to the server
@@ -103,11 +117,15 @@ Sprint 1 (foundation + auth) is **complete**:
   back-stack, so react-navigation would be unused weight. Revisit once there's a real
   post-onboarding nav structure (tabs, stacks) to justify it.
 - **Mobile session persistence via `expo-secure-store`.** `mobile/src/session.js` stores
-  `{ phone, accessToken, refreshToken, ageVerified }` as one JSON blob. There's no
-  `/v1/auth/refresh` or `/v1/me` endpoint yet, so app boot trusts a stored session
-  optimistically (`ageVerified` → Home, token-but-not-verified → AgeGate, else →
-  PhoneEntry); a stale 15-min-expired access token just 401s on first real call. Fix
-  properly once refresh support exists.
+  `{ phone, accessToken, refreshToken, ageVerified }` as one JSON blob. Boot no longer
+  trusts the local `ageVerified` flag as the primary source of truth — see the
+  `GET /v1/me`-driven boot logic above. The stored flag is now only a network-outage
+  fallback.
+- **Refresh tokens are not revocable server-side.** The 30-day refresh token is a
+  bare JWT — `POST /v1/auth/refresh` only checks signature/expiry/user-exists, there's
+  no server-side token list or version to invalidate early. Logout only clears it
+  client-side. Fine for MVP; before real account security, store refresh tokens (or a
+  per-user token version) server-side so they can be revoked.
 - **Mobile dev API URL is auto-resolved**, not hardcoded to `localhost` — `mobile/src/api.js`
   reads `Constants.expoConfig.hostUri` (from `expo-constants`) to get the LAN IP Expo Go
   connected through, so it works from a physical device / Android emulator, not just the
@@ -128,11 +146,12 @@ Sprint 1 (foundation + auth) is **complete**:
 Note: self-declared DOB is an age *gate*, not verified age. Stronger verification and
 a GDPR/legal review are needed before public launch — that's a legal task, not code.
 
-## Next task — sprint 2: profile + hidden compatibility score
+## Next task — sprint 2, task 1: profile model + `PATCH /v1/me`
 
-Sprint 1 is done. Sprint 2 starts the profile model (name, photos, interest tags —
-`interest_tags` already exists on `users`) and the hidden compatibility score used for
-matching later. No code for this yet.
+Auth groundwork (task 0: refresh + `/me` + boot fix) is done. Next: the profile model
+(name, photos, interest tags — `interest_tags` already exists on `users`) plus
+`PATCH /v1/me` to edit it, then photos, a compatibility quiz, the hidden compatibility
+score, and the mobile profile/quiz screens. No code for this yet.
 
 ## Roadmap (stage 4 MVP, ~8–12 weeks)
 

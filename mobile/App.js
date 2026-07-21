@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { loadSession, saveSession, clearSession } from './src/session';
+import { getMe, refreshSession } from './src/api';
 import PhoneEntryScreen from './src/screens/PhoneEntryScreen';
 import OtpVerifyScreen from './src/screens/OtpVerifyScreen';
 import AgeGateScreen from './src/screens/AgeGateScreen';
@@ -15,16 +16,49 @@ export default function App() {
   const [phoneNotice, setPhoneNotice] = useState(null);
 
   useEffect(() => {
-    loadSession().then((stored) => {
-      if (stored?.ageVerified) {
-        setSession(stored);
-        setScreen('home');
-      } else if (stored?.accessToken) {
-        setSession(stored);
-        setScreen('ageGate');
+    async function bootstrap() {
+      const stored = await loadSession();
+      if (!stored?.accessToken) {
+        setBooting(false);
+        return; // no session -> stays on 'phone'
       }
-      setBooting(false);
-    });
+      setSession(stored);
+      try {
+        // Ask the server who we are - the source of truth for age_verified.
+        const { user } = await getMe(stored.accessToken);
+        setScreen(user.age_verified ? 'home' : 'ageGate');
+      } catch (err) {
+        if (err.unauthorized) {
+          // Access token expired/invalid - try one refresh, else log out.
+          let recovered = false;
+          if (stored.refreshToken) {
+            try {
+              const { access_token } = await refreshSession(stored.refreshToken);
+              const next = { ...stored, accessToken: access_token };
+              await saveSession(next);
+              setSession(next);
+              const { user } = await getMe(access_token);
+              setScreen(user.age_verified ? 'home' : 'ageGate');
+              recovered = true;
+            } catch {
+              /* refresh failed - fall through to logout */
+            }
+          }
+          if (!recovered) {
+            await clearSession();
+            setSession(null);
+            setScreen('phone');
+          }
+        } else {
+          // Network/server hiccup, not an auth failure - don't punish the user.
+          // Trust the stored flag so an offline boot still works.
+          setScreen(stored.ageVerified ? 'home' : 'ageGate');
+        }
+      } finally {
+        setBooting(false);
+      }
+    }
+    bootstrap();
   }, []);
 
   function handleCodeSent(phone) {

@@ -68,3 +68,26 @@ export function registerPushToken(accessToken, token, platform) {
     accessToken,
   });
 }
+
+export async function getMe(accessToken) {
+  console.log('[DIAG] getMe calling', `${API_BASE_URL}/v1/me`);
+  const res = await fetch(`${API_BASE_URL}/v1/me`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  console.log('[DIAG] getMe status', res.status);
+  if (res.status === 401) { const e = new Error('unauthorized'); e.unauthorized = true; throw e; }
+  if (!res.ok) throw new Error('me_failed');
+  return res.json();
+}
+
+export async function refreshSession(refreshToken) {
+  console.log('[DIAG] refreshSession calling', `${API_BASE_URL}/v1/auth/refresh`);
+  const res = await fetch(`${API_BASE_URL}/v1/auth/refresh`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refresh_token: refreshToken }),
+  });
+  console.log('[DIAG] refreshSession status', res.status);
+  if (!res.ok) throw new Error('refresh_failed');
+  return res.json(); // { access_token }
+}
