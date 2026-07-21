@@ -3,6 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import healthRouter from './routes/health.js';
 import authRouter from './routes/auth.js';
+import pushRouter from './routes/push.js';
 
 const app = express();
 
@@ -12,6 +13,7 @@ app.use(express.json());
 // Routes are versioned under /v1 so you can evolve the API later.
 app.use('/v1/health', healthRouter);
 app.use('/v1/auth', authRouter);
+app.use('/v1/push', pushRouter);
 
 app.get('/', (req, res) => {
   res.json({ service: 'presenza-api', status: 'ok' });

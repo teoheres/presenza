@@ -60,3 +60,11 @@ export function submitAgeGate(accessToken, birthDate) {
     accessToken,
   });
 }
+
+export function registerPushToken(accessToken, token, platform) {
+  return apiFetch('/v1/push/register', {
+    method: 'POST',
+    body: { token, platform },
+    accessToken,
+  });
+}

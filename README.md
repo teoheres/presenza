@@ -1,42 +1,112 @@
-# Presenza API — sprint 1 scaffold
+# Presenza
 
-Minimal Express + Postgres backend. The only job of this scaffold is to prove
-the stack is wired together: the API runs and can reach the database.
+> Meet the people who are actually there.
 
-## Run it
+Presenza is a location-based social app for meeting people at the same venue, in the
+moment. Instead of endless swiping on people who could be anywhere, you connect with
+others who are verifiably present at the same place, right now — then take the
+conversation into real life.
+
+**Status:** early-stage MVP, in active development. Bucharest-first launch, 18+ only.
+
+> _"Presenza" is a working title. Trademark and availability checks are pending before public launch._
+
+This is a **monorepo**: the backend API lives at the repo root, the mobile app lives
+under [`mobile/`](mobile/).
+
+---
+
+## Tech stack
+
+| Layer | Choice |
+|---|---|
+| Mobile | React Native (Expo), JS |
+| Backend | Node.js + Express, ES modules |
+| Database | PostgreSQL (hosted — Supabase; pooler URI, port `6543`) |
+| Auth | Phone OTP + JWT (access/refresh) |
+| Realtime (later) | WebSockets |
+| Push | Expo push tokens (relayed to FCM/APNs) |
+
+---
+
+## Getting started
+
+### Prerequisites
+
+- Node.js 20+
+- A Postgres database — hosted (Supabase) for real use, or a local instance for dev
+- Expo Go app on your phone, or Xcode (iOS Simulator) / Android Studio, for the mobile app
+
+### Backend
 
 ```bash
 npm install
-cp .env.example .env      # then paste your DATABASE_URL into .env
+cp .env.example .env      # then set DATABASE_URL and JWT_SECRET
+npm run migrate           # applies migrations/*.sql
 npm run dev
 ```
 
-Then open http://localhost:4000/v1/health
+Verify it's up: open http://localhost:4000/v1/health — you should see
+`{ "status": "ok", "db": true }`.
 
-Expected response:
+### Mobile
 
-```json
-{ "status": "ok", "db": true }
+```bash
+cd mobile
+npm install
+npx expo start
 ```
 
-If you see `"db": false` or a 503, your `DATABASE_URL` is wrong or the database
-is unreachable — fix that before moving on.
+Scan the QR code with Expo Go, or press `i` for the iOS Simulator. The app finds the
+backend's LAN IP automatically (via Expo's dev-server host), so no manual config is
+needed on a physical device — set `EXPO_PUBLIC_API_URL` only if you need to point at a
+non-local API.
 
-## Structure
+---
 
-```
-presenza-api/
-├── package.json
-├── .env.example
-└── src/
-    ├── server.js        Express app + route wiring
-    ├── db.js            Postgres pool + pingDb()
-    └── routes/
-        └── health.js    GET /v1/health
-```
+## API
 
-## Next (sprint 1, after the scaffold)
+All endpoints are versioned under `/v1`.
 
-- Add a `users` table migration
-- Add the OTP request/verify endpoints
-- Add the 18+ date-of-birth gate (age computed server-side)
+| Endpoint | Auth | Purpose |
+|---|---|---|
+| `GET /v1/health` | — | API + DB connectivity check |
+| `POST /v1/auth/otp/request` | — | Send a one-time SMS code to a phone number |
+| `POST /v1/auth/otp/verify` | — | Verify the code; returns access/refresh JWTs |
+| `POST /v1/auth/age-gate` | access token | Submit birth date; enforces 18+ |
+| `POST /v1/push/register` | access token | Register a device's push token |
+
+In development, OTP codes are printed to the server console instead of sent via SMS
+(see `src/otp.js`).
+
+---
+
+## Environment variables
+
+Backend (`.env`, see `.env.example`):
+
+| Variable | Description |
+|---|---|
+| `PORT` | API port (default `4000`) |
+| `DATABASE_URL` | Postgres connection URI |
+| `JWT_SECRET` | Signs/verifies access and refresh tokens |
+
+---
+
+## Roadmap
+
+- [x] Project scaffold — API, database, mobile app talking end to end
+- [x] Auth — phone OTP, JWT sessions, 18+ age gate, mobile onboarding screens, push token registration
+- [ ] Profiles + hidden compatibility score
+- [ ] Venue check-in sessions (QR, ephemeral presence)
+- [ ] Matching + safety (block / report)
+- [ ] Limited chat
+- [ ] In-person confirmation (tap-to-unlock)
+- [ ] Venue admin dashboard
+- [ ] Closed pilot
+
+---
+
+## License
+
+Proprietary — all rights reserved. This code is not licensed for reuse or redistribution.

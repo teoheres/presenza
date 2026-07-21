@@ -35,9 +35,10 @@ not separate repos, despite `mobile/` having its own `CLAUDE.md`/`AGENTS.md`.
 ```
 presenza/                       (repo root — backend)
 ├── migrations/
-│   └── 001_users_and_otp.sql   users + phone_otps tables
+│   ├── 001_users_and_otp.sql   users + phone_otps tables
+│   └── 002_push_tokens.sql     push_tokens table
 ├── src/
-│   ├── server.js               Express app, mounts /v1/health and /v1/auth
+│   ├── server.js               Express app, mounts /v1/health, /v1/auth, /v1/push
 │   ├── db.js                   pg Pool + pingDb()
 │   ├── otp.js                  code gen/hash, dev SMS stub (logs to console)
 │   ├── tokens.js               JWT access/refresh helpers
@@ -47,26 +48,29 @@ presenza/                       (repo root — backend)
 │   │   └── auth.js             requireAuth — verifies access token, sets req.userId
 │   └── routes/
 │       ├── health.js           GET /v1/health
-│       └── auth.js             POST /v1/auth/otp/request, /otp/verify, /age-gate
+│       ├── auth.js             POST /v1/auth/otp/request, /otp/verify, /age-gate
+│       └── push.js             POST /v1/push/register
 ├── .env.example
 ├── package.json                 scripts: dev, start, migrate
 └── mobile/                      Expo app (React Native, JS)
     ├── App.js                   bootstraps session, switches between the 4 screens below
     ├── src/
-    │   ├── api.js                API client (requestOtp/verifyOtp/submitAgeGate/getHealth)
+    │   ├── api.js                API client (requestOtp/verifyOtp/submitAgeGate/
+    │   │                          registerPushToken/getHealth)
     │   ├── session.js            expo-secure-store wrapper (persists tokens + ageVerified)
+    │   ├── push.js               registerForPushNotificationsAsync() — best-effort, null-safe
     │   ├── styles/theme.js       shared color/spacing tokens
     │   └── screens/
     │       ├── PhoneEntryScreen.js
     │       ├── OtpVerifyScreen.js
     │       ├── AgeGateScreen.js
-    │       └── HomeScreen.js     placeholder post-onboarding screen
+    │       └── HomeScreen.js     placeholder post-onboarding screen; fires push registration
     └── package.json
 ```
 
 ## Current state — what's done
 
-Sprint 1 (foundation + auth) is partly done:
+Sprint 1 (foundation + auth) is **complete**:
 
 - [x] Scaffold: app ↔ API ↔ DB verified end to end via `/v1/health`
 - [x] `users` and `phone_otps` tables (migration 001)
@@ -75,7 +79,11 @@ Sprint 1 (foundation + auth) is partly done:
 - [x] **Mobile phone-entry / OTP / age-gate screens** — `mobile/App.js` + `mobile/src/screens/`
   (PhoneEntry → OtpVerify → AgeGate → Home placeholder), session persisted via
   `expo-secure-store`. Replaces the old health-check-only screen.
-- [ ] Push token registration
+- [x] **Push token registration** — `push_tokens` table (migration 002) + `POST
+  /v1/push/register` (upserts on `token`, reassigning ownership if a device
+  re-registers under a different user), plumbed from `HomeScreen` via
+  `mobile/src/push.js`. See caveat below — this is plumbing, not yet delivering
+  real pushes.
 
 ## Key decisions already made (don't undo without reason)
 
@@ -104,16 +112,27 @@ Sprint 1 (foundation + auth) is partly done:
   reads `Constants.expoConfig.hostUri` (from `expo-constants`) to get the LAN IP Expo Go
   connected through, so it works from a physical device / Android emulator, not just the
   iOS simulator. Override with `EXPO_PUBLIC_API_URL` if needed.
+- **`push_tokens` is its own table**, not a `users` column — a user can have multiple
+  devices, and a device's token can outlive a logout/relogin. Keyed unique on `token`;
+  registering upserts and reassigns `user_id`, so a shared/reinstalled device always
+  points at whoever is currently logged in on it, never accumulates stale duplicates.
+- **Push token registration is real, but delivery isn't testable yet.**
+  `mobile/src/push.js` is written to fail soft to `null` (never throws) because none of
+  the three things a real Expo push token needs are in place: an EAS project id in
+  `app.json` (`eas init`, needs your own Expo account — not something done for you),
+  a physical device (the simulator can't get a real APNs token), and — for Android
+  specifically — a development build (Expo Go dropped remote push support for Android
+  on SDK 53+). Do the `eas init` + physical-device pass before believing push tokens
+  are actually reaching the backend.
 
 Note: self-declared DOB is an age *gate*, not verified age. Stronger verification and
 a GDPR/legal review are needed before public launch — that's a legal task, not code.
 
-## Next task — push token registration
+## Next task — sprint 2: profile + hidden compatibility score
 
-Last sprint-1 item: after auth (and the age gate), register the device's push
-token (FCM/APNs) against the user so sprint 5 push notifications have somewhere
-to send to. Needs a new `users` column/table plus a mobile-side call once a push
-token is available (no push permission flow exists yet on mobile).
+Sprint 1 is done. Sprint 2 starts the profile model (name, photos, interest tags —
+`interest_tags` already exists on `users`) and the hidden compatibility score used for
+matching later. No code for this yet.
 
 ## Roadmap (stage 4 MVP, ~8–12 weeks)
 

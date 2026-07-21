@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { getHealth } from '../api';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { getHealth, registerPushToken } from '../api';
+import { registerForPushNotificationsAsync } from '../push';
 import { colors, spacing } from '../styles/theme';
 
-export default function HomeScreen({ onLogout }) {
+export default function HomeScreen({ accessToken, onLogout }) {
   const [health, setHealth] = useState(null);
 
   useEffect(() => {
@@ -11,6 +12,14 @@ export default function HomeScreen({ onLogout }) {
       .then(setHealth)
       .catch(() => setHealth({ status: 'unreachable', db: false }));
   }, []);
+
+  useEffect(() => {
+    registerForPushNotificationsAsync()
+      .then((token) => {
+        if (token) return registerPushToken(accessToken, token, Platform.OS);
+      })
+      .catch((err) => console.warn('Push token registration failed:', err));
+  }, [accessToken]);
 
   return (
     <View style={styles.container}>

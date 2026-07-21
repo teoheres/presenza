@@ -88,7 +88,9 @@ export default function App() {
           onBlocked={handleBlocked}
         />
       )}
-      {screen === 'home' && <HomeScreen onLogout={handleLogout} />}
+      {screen === 'home' && (
+        <HomeScreen accessToken={session?.accessToken} onLogout={handleLogout} />
+      )}
       <StatusBar style="light" />
     </>
   );
