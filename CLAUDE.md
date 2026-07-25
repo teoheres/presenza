@@ -50,7 +50,7 @@ presenza/                       (repo root — backend)
 │       ├── health.js           GET /v1/health
 │       ├── auth.js             POST /v1/auth/otp/request, /otp/verify, /age-gate, /refresh
 │       ├── push.js             POST /v1/push/register
-│       └── me.js               GET /v1/me — the authenticated user's own profile
+│       └── me.js               GET /v1/me, PATCH /v1/me (name/interest_tags)
 ├── .env.example
 ├── package.json                 scripts: dev, start, migrate
 └── mobile/                      Expo app (React Native, JS)
@@ -99,6 +99,17 @@ Sprint 2 (profile + compatibility) is starting. Task 0 (auth groundwork) is **do
   logging out; on a non-auth error (network/server down) it falls back to the
   locally stored `ageVerified` flag rather than punishing the user for being offline.
 
+Task 1 (profile model + edit) is **done**:
+
+- [x] **`PATCH /v1/me`** (`src/routes/me.js`) — true partial update: only
+  `first_name`, `last_name`, `interest_tags` are editable (not `phone`, `birth_date`,
+  `age_verified` — those stay controlled by OTP verify / the age gate). Validates
+  names (1–50 chars) and tags (≤10 tags, ≤30 chars each, exact-match deduped);
+  `400 no_fields` if the body has none of the three recognized fields. Returns the
+  updated row in the same shape as `GET /v1/me`. No new migration — the columns
+  already existed from migration 001. `avatar_url` is intentionally not editable here;
+  that's the next task (real photo upload, not just a text column).
+
 ## Key decisions already made (don't undo without reason)
 
 - **SMS is a dev stub.** `src/otp.js` `sendSms()` logs the code to the server
@@ -146,12 +157,15 @@ Sprint 2 (profile + compatibility) is starting. Task 0 (auth groundwork) is **do
 Note: self-declared DOB is an age *gate*, not verified age. Stronger verification and
 a GDPR/legal review are needed before public launch — that's a legal task, not code.
 
-## Next task — sprint 2, task 1: profile model + `PATCH /v1/me`
+## Next task — sprint 2, task 2: photos
 
-Auth groundwork (task 0: refresh + `/me` + boot fix) is done. Next: the profile model
-(name, photos, interest tags — `interest_tags` already exists on `users`) plus
-`PATCH /v1/me` to edit it, then photos, a compatibility quiz, the hidden compatibility
-score, and the mobile profile/quiz screens. No code for this yet.
+Task 1 (`PATCH /v1/me` for name/interest_tags) is done. Next: photo upload for
+`avatar_url` (needs real storage — not decided yet: Supabase Storage vs S3-compatible
+— and probably a dedicated `photos` table rather than a single `avatar_url` column if
+more than one photo per profile is wanted). Then a compatibility quiz, the hidden
+compatibility score, and — only after all of that — the mobile profile/quiz screens
+(per CLAUDE.md's existing sequencing, mobile UI for profile editing comes last). No
+code for this yet.
 
 ## Roadmap (stage 4 MVP, ~8–12 weeks)
 
