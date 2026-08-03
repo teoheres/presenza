@@ -34,6 +34,9 @@ yarn-error.*
 .env*.local
 .env
 
+# dev-stub photo storage (src/storage.js) — local uploads, not for git
+/uploads
+
 # typescript
 *.tsbuildinfo
 

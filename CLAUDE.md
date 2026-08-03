@@ -36,13 +36,15 @@ not separate repos, despite `mobile/` having its own `CLAUDE.md`/`AGENTS.md`.
 presenza/                       (repo root — backend)
 ├── migrations/
 │   ├── 001_users_and_otp.sql   users + phone_otps tables
-│   └── 002_push_tokens.sql     push_tokens table
+│   ├── 002_push_tokens.sql     push_tokens table
+│   └── 003_photos.sql          photos table (multiple photos per user)
 ├── src/
-│   ├── server.js               Express app, mounts /v1/health, /v1/auth, /v1/push, /v1/me
+│   ├── server.js               Express app, mounts /v1/health, /v1/auth, /v1/push, /v1/me, /v1/photos
 │   ├── db.js                   pg Pool + pingDb()
 │   ├── otp.js                  code gen/hash, dev SMS stub (logs to console)
 │   ├── tokens.js               JWT access/refresh helpers (signAccessToken/signRefreshToken/verifyToken)
 │   ├── age.js                  birth-date parsing + age calculation
+│   ├── storage.js              dev-stub photo storage (local ./uploads, swappable)
 │   ├── migrate.js              runs migrations/*.sql in order
 │   ├── middleware/
 │   │   └── auth.js             requireAuth — verifies access token, sets req.userId
@@ -50,7 +52,9 @@ presenza/                       (repo root — backend)
 │       ├── health.js           GET /v1/health
 │       ├── auth.js             POST /v1/auth/otp/request, /otp/verify, /age-gate, /refresh
 │       ├── push.js             POST /v1/push/register
-│       └── me.js               GET /v1/me, PATCH /v1/me (name/interest_tags)
+│       ├── me.js               GET /v1/me, PATCH /v1/me (name/interest_tags)
+│       └── photos.js           GET/POST /v1/photos, DELETE /v1/photos/:id
+├── uploads/                    dev-stub photo storage output (gitignored)
 ├── .env.example
 ├── package.json                 scripts: dev, start, migrate
 └── mobile/                      Expo app (React Native, JS)
@@ -110,6 +114,21 @@ Task 1 (profile model + edit) is **done**:
   already existed from migration 001. `avatar_url` is intentionally not editable here;
   that's the next task (real photo upload, not just a text column).
 
+Task 2 (photos) is **done**:
+
+- [x] **`photos` table** (migration 003) — multiple photos per user, ordered by
+  `position`, not a single `avatar_url` column. `avatar_url` itself is untouched/unused
+  for now; dropping it is a separate future decision.
+- [x] **`GET/POST /v1/photos`, `DELETE /v1/photos/:id`** (`src/routes/photos.js`) —
+  upload is `multipart/form-data` (field `photo`) via `multer` (memory storage, 5MB
+  limit), validated to JPEG/PNG/WEBP only, capped at 6 photos per user
+  (`400 max_photos_reached`); delete is scoped to `WHERE id = $1 AND user_id = $2`
+  (404, not 403, if it's not yours — doesn't leak whether the id exists).
+- [x] **`src/storage.js`** — dev-stub photo storage: writes to a local `./uploads/`
+  (gitignored, served via `express.static` in `server.js`), returns a `/uploads/<file>`
+  URL. Deliberately the *only* file that touches the filesystem, so swapping in real
+  Supabase Storage/S3 later means changing this one module, nothing else.
+
 ## Key decisions already made (don't undo without reason)
 
 - **SMS is a dev stub.** `src/otp.js` `sendSms()` logs the code to the server
@@ -153,19 +172,24 @@ Task 1 (profile model + edit) is **done**:
   specifically — a development build (Expo Go dropped remote push support for Android
   on SDK 53+). Do the `eas init` + physical-device pass before believing push tokens
   are actually reaching the backend.
+- **Photo storage is a local-filesystem dev stub, not real cloud storage.**
+  `src/storage.js` writes to `./uploads/` on whatever machine runs the API — this does
+  **not** survive redeploys and won't work at all across multiple server instances.
+  Neither Supabase Storage nor S3-compatible storage is configured yet (and
+  `DATABASE_URL` itself is still local dev Postgres, not a real Supabase project).
+  Swap `savePhoto`/`deletePhoto` in `src/storage.js` for a real provider before
+  anything beyond local dev depends on uploaded photos persisting.
 
 Note: self-declared DOB is an age *gate*, not verified age. Stronger verification and
 a GDPR/legal review are needed before public launch — that's a legal task, not code.
 
-## Next task — sprint 2, task 2: photos
+## Next task — sprint 2, task 3: compatibility quiz
 
-Task 1 (`PATCH /v1/me` for name/interest_tags) is done. Next: photo upload for
-`avatar_url` (needs real storage — not decided yet: Supabase Storage vs S3-compatible
-— and probably a dedicated `photos` table rather than a single `avatar_url` column if
-more than one photo per profile is wanted). Then a compatibility quiz, the hidden
-compatibility score, and — only after all of that — the mobile profile/quiz screens
-(per CLAUDE.md's existing sequencing, mobile UI for profile editing comes last). No
-code for this yet.
+Task 2 (photos) is done. Next: the compatibility quiz (questions + a user's answers —
+schema and question set not decided yet), which feeds the hidden compatibility score
+(also not designed yet — likely a per-pair or per-user-vector score computed from quiz
+answers). Mobile profile/quiz screens still come last, after the score exists. No code
+for this yet.
 
 ## Roadmap (stage 4 MVP, ~8–12 weeks)
 

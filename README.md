@@ -77,6 +77,9 @@ All endpoints are versioned under `/v1`.
 | `POST /v1/auth/refresh` | — (body: refresh token) | Exchange a refresh token for a fresh access token |
 | `GET /v1/me` | access token | The authenticated user's own profile |
 | `PATCH /v1/me` | access token | Edit `first_name`/`last_name`/`interest_tags` (partial update) |
+| `GET /v1/photos` | access token | List the current user's photos |
+| `POST /v1/photos` | access token | Upload a photo (`multipart/form-data`, field `photo`; max 6) |
+| `DELETE /v1/photos/:id` | access token | Delete one of your own photos |
 | `POST /v1/push/register` | access token | Register a device's push token |
 
 In development, OTP codes are printed to the server console instead of sent via SMS
